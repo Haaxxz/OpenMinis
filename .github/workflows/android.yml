@@ -1,4 +1,4 @@
-
+name: Android
 on:
   push:
     branches: [main]
@@ -17,6 +17,10 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
       - name: Install Android SDK packages (platform 36, NDK r28, CMake)
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
@@ -25,18 +29,39 @@ jobs:
             "ndk;28.0.12433566" \
             "cmake;3.22.1" >/dev/null
           echo "ANDROID_NDK_HOME=$ANDROID_SDK_ROOT/ndk/28.0.12433566" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
 
       - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install gomobile (for rclone.aar)
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+          "$(go env GOPATH)/bin/gomobile" init
 
       - name: Build PRoot sandbox binaries
         run: ./deps/build_proot.sh
 
+      - name: Prepare Alpine sandbox rootfs
+        run: ./scripts/prepare_android_sandbox.sh
+
+      - name: Build rclone.aar and stage it where Gradle looks
+        run: |
+          ./deps/build_rclone_android.sh
+          mkdir -p src/android/app/libs
+          cp deps/build/rclone/rclone.aar src/android/app/libs/
+
+      - name: Provider customization (empty values are fine)
+        run: |
+          cp -n src/android/app/provider-customization.properties.example \
+                src/android/app/provider-customization.properties || true
+
       - name: Build debug APK
         working-directory: src/android
-        run: ./gradlew :app:assembleDebug --stacktrace
+        run: ./gradlew :app:assembleGithubDebug --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: OpenMinis-debug-apk
-          path: src/android/app/build/outputs/apk/debug/*.apk
+          path: src/android/app/build/outputs/apk/github/debug/*.apk
           if-no-files-found: error
