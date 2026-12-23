@@ -3,4 +3,12 @@
 <resources>
     <string name="provider_detail_hidden_models_group">Hidden models (%1$d)</string>
     <string name="provider_detail_delete_api_model_confirm">Delete \"%1$s\"? If the provider lists it again, refreshing the model list may bring it back.</string>
+    <string name="provider_detail_select_models">Select models</string>
+    <string name="provider_detail_exit_selection">Exit selection</string>
+    <string name="provider_detail_selected_count">%1$d selected</string>
+    <string name="provider_detail_select_all_models">Select all models</string>
+    <string name="provider_detail_hide_selected">Hide selected</string>
+    <string name="provider_detail_unhide_selected">Unhide selected</string>
+    <string name="provider_detail_model_selected">Selected</string>
+    <string name="provider_detail_model_not_selected">Not selected</string>
 </resources>

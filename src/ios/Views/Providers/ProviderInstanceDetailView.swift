@@ -37,6 +37,10 @@ struct ProviderInstanceDetailView: View {
     @State private var pendingDeleteModelEntry: ModelEntry?
     /// [T-hidden-models-group] Whether the "Hidden models (N)" group is open.
     @State private var showHiddenModels = false
+    /// [T-model-selection-hide] Multi-select for bulk hide/unhide, entered via
+    /// the checklist icon in the Models header or by long-pressing a row.
+    @State private var selectionMode = false
+    @State private var selectedEntryIds: Set<String> = []
     @State private var showKeyRevealed = false
 
     private var instance: ProviderInstance? {
@@ -376,8 +380,51 @@ struct ProviderInstanceDetailView: View {
                 modelListSection(instance)
             } header: {
                 HStack {
-                    Text("Models")
+                    Text(selectionMode
+                         ? AppLocalized("\(selectedEntryIds.count) selected")
+                         : "Models")
                     Spacer()
+                    // [T-model-selection-hide] Icon controls: enter selection,
+                    // select all, unhide/hide selected, exit.
+                    if selectionMode {
+                        Button {
+                            let all = store.entries(for: instance.id)
+                            selectedEntryIds = selectedEntryIds.count == all.count
+                                ? [] : Set(all.map(\.id))
+                        } label: {
+                            Image(systemName: "checkmark.circle.fill")
+                        }
+                        .accessibilityLabel(AppLocalized("Select all models"))
+                        Button {
+                            store.setEntriesHidden(Array(selectedEntryIds), hidden: false)
+                            exitSelection()
+                        } label: {
+                            Image(systemName: "eye")
+                        }
+                        .disabled(selectedEntryIds.isEmpty)
+                        .accessibilityLabel(AppLocalized("Unhide selected"))
+                        Button {
+                            store.setEntriesHidden(Array(selectedEntryIds), hidden: true)
+                            exitSelection()
+                        } label: {
+                            Image(systemName: "eye.slash")
+                        }
+                        .disabled(selectedEntryIds.isEmpty)
+                        .accessibilityLabel(AppLocalized("Hide selected"))
+                        Button {
+                            exitSelection()
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                        }
+                        .accessibilityLabel(AppLocalized("Exit selection"))
+                    } else if !store.entries(for: instance.id).isEmpty {
+                        Button {
+                            selectionMode = true
+                        } label: {
+                            Image(systemName: "checklist")
+                        }
+                        .accessibilityLabel(AppLocalized("Select models"))
+                    }
                     // [T-mimo-shadow-voice] Refresh always available now — the
                     // fetch never wipes voice seed entries (replaceEntries
                     // preserves them), so even a vendor whose /v1/models omits its
@@ -907,6 +954,16 @@ struct ProviderInstanceDetailView: View {
 
     // MARK: - Model List
 
+    private func exitSelection() {
+        selectionMode = false
+        selectedEntryIds = []
+    }
+
+    private func toggleSelected(_ id: String) {
+        if selectedEntryIds.contains(id) { selectedEntryIds.remove(id) }
+        else { selectedEntryIds.insert(id) }
+    }
+
     @ViewBuilder
     private func modelListSection(_ instance: ProviderInstance) -> some View {
         let entries = store.entries(for: instance.id)
@@ -950,6 +1007,15 @@ struct ProviderInstanceDetailView: View {
 
     private func modelEntryRow(_ entry: ModelEntry, isHidden: Bool) -> some View {
         HStack(spacing: 8) {
+            if selectionMode {
+                Image(systemName: selectedEntryIds.contains(entry.id)
+                      ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(selectedEntryIds.contains(entry.id)
+                                     ? Color.accentColor : .secondary)
+                    .accessibilityLabel(selectedEntryIds.contains(entry.id)
+                                        ? AppLocalized("Selected")
+                                        : AppLocalized("Not selected"))
+            }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(entry.model.displayName)
@@ -969,6 +1035,7 @@ struct ProviderInstanceDetailView: View {
                 }
             }
             Spacer()
+            if !selectionMode {
             Button {
                 var updated = entry
                 updated.isHidden = !entry.isHidden
@@ -994,12 +1061,32 @@ struct ProviderInstanceDetailView: View {
             Image(systemName: "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture {
-            editingModelEntry = entry
+            if selectionMode { toggleSelected(entry.id) }
+            else { editingModelEntry = entry }
+        }
+        .onLongPressGesture {
+            // [T-model-selection-hide] Long-press enters selection with this
+            // row selected; in selection it toggles the row.
+            if !selectionMode {
+                selectionMode = true
+                selectedEntryIds = [entry.id]
+            } else {
+                toggleSelected(entry.id)
+            }
         }
         .contextMenu {
+            // [T-model-selection-hide] Context menu and long-press compete in
+            // SwiftUI, so selection entry is also offered here explicitly.
+            Button {
+                selectionMode = true
+                selectedEntryIds.insert(entry.id)
+            } label: {
+                Label(AppLocalized("Select"), systemImage: "checklist")
+            }
             Button {
                 Pasteboard.string = "entry:\(entry.compositeKey)"
                 MinisToast.show(AppLocalized("Copied: \(entry.model.displayName)"))

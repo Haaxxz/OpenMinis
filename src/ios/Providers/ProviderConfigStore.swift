@@ -1816,6 +1816,23 @@ final class ProviderConfigStore: ObservableObject {
         save()
     }
 
+    /// [T-model-selection-hide] Bulk hide/unhide in ONE save, so hiding many
+    /// models from the selection UI is a single write instead of one
+    /// updateEntry+save per model.
+    func setEntriesHidden(_ entryIds: [String], hidden: Bool) {
+        guard !entryIds.isEmpty else { return }
+        let ids = Set(entryIds)
+        var changed = false
+        let now = Date()
+        for i in config.modelEntries.indices where ids.contains(config.modelEntries[i].id)
+            && config.modelEntries[i].isHidden != hidden {
+            config.modelEntries[i].isHidden = hidden
+            config.modelEntries[i].userModifiedAt = now
+            changed = true
+        }
+        if changed { save() }
+    }
+
     func removeEntry(_ entryId: String) {
         config.modelEntries.removeAll { $0.id == entryId }
         // Also remove from groups — stamp a member-removal tombstone on each

@@ -34,6 +34,11 @@ import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -177,6 +182,14 @@ fun ProviderDetailScreen(
     // same split as iOS ProviderInstanceDetailView.
     val (visibleEntries, hiddenEntries) = entries.partition { !it.isHidden }
     var hiddenExpanded by remember(instanceId) { mutableStateOf(false) }
+    // [T-model-selection-hide] Multi-select for bulk hide/unhide. Entered via
+    // the checklist icon in the Models section or by long-pressing a row.
+    var selectionMode by remember(instanceId) { mutableStateOf(false) }
+    var selectedEntryIds by remember(instanceId) { mutableStateOf<Set<String>>(emptySet()) }
+    fun exitSelection() { selectionMode = false; selectedEntryIds = emptySet() }
+    fun toggleSelected(id: String) {
+        selectedEntryIds = if (id in selectedEntryIds) selectedEntryIds - id else selectedEntryIds + id
+    }
     var isRefreshing by remember { mutableStateOf(false) }
     // [T-codex-dynamic-discovery GH#319] Set when the Codex discovery endpoint
     // rejects the stored credential. Shown as a dialog rather than silently
@@ -613,6 +626,81 @@ fun ProviderDetailScreen(
         SettingsSection(
             header = stringResource(R.string.provider_detail_models_count_header, entries.size),
         ) {
+            // [T-model-selection-hide] Icon toolbar for multi-select bulk
+            // hide/unhide; replaces one-by-one long-press hiding.
+            if (entries.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (!selectionMode) {
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(onClick = { selectionMode = true }) {
+                            Icon(
+                                Icons.Outlined.Checklist,
+                                contentDescription = stringResource(R.string.provider_detail_select_models),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { exitSelection() }) {
+                            Icon(
+                                Icons.Default.Close,
+                                contentDescription = stringResource(R.string.provider_detail_exit_selection),
+                            )
+                        }
+                        Text(
+                            stringResource(R.string.provider_detail_selected_count, selectedEntryIds.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(modifier = Modifier.weight(1f))
+                        IconButton(onClick = {
+                            selectedEntryIds =
+                                if (selectedEntryIds.size == entries.size) emptySet()
+                                else entries.map { it.id }.toSet()
+                        }) {
+                            Icon(
+                                Icons.Default.SelectAll,
+                                contentDescription = stringResource(R.string.provider_detail_select_all_models),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
+                            enabled = selectedEntryIds.isNotEmpty(),
+                            onClick = {
+                                providerRepository.setEntriesHidden(selectedEntryIds, hidden = false)
+                                AppLogger.info(TAG, "Unhid ${selectedEntryIds.size} model entries")
+                                exitSelection()
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.Visibility,
+                                contentDescription = stringResource(R.string.provider_detail_unhide_selected),
+                                tint = if (selectedEntryIds.isEmpty())
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                        IconButton(
+                            enabled = selectedEntryIds.isNotEmpty(),
+                            onClick = {
+                                providerRepository.setEntriesHidden(selectedEntryIds, hidden = true)
+                                AppLogger.info(TAG, "Hid ${selectedEntryIds.size} model entries")
+                                exitSelection()
+                            },
+                        ) {
+                            Icon(
+                                Icons.Default.VisibilityOff,
+                                contentDescription = stringResource(R.string.provider_detail_hide_selected),
+                                tint = if (selectedEntryIds.isEmpty())
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                else MaterialTheme.colorScheme.primary,
+                            )
+                        }
+                    }
+                }
+            }
             // Refresh action sits as the first row, mirroring the iOS
             // tap-to-refresh affordance in the section header area.
             SettingsRow(
@@ -702,7 +790,10 @@ fun ProviderDetailScreen(
                         // model from its detail screen.
                         .then(if (entry.isHidden) Modifier.alpha(0.45f) else Modifier)
                         .combinedClickable(
-                            onClick = { onModelEntryClick(entry.id) },
+                            onClick = {
+                                if (selectionMode) toggleSelected(entry.id)
+                                else onModelEntryClick(entry.id)
+                            },
                             // [T-android-model-row-hide-action] Long-press now
                             // opens a menu instead of going straight to delete.
                             // Hiding was previously reachable ONLY by opening
@@ -721,7 +812,18 @@ fun ProviderDetailScreen(
                             // It also fills a dead gesture: long-press used to
                             // be null for built-in entries, so they had no
                             // context action at all.
-                            onLongClick = { menuEntryId = entry.id },
+                            onLongClick = {
+                                // [T-model-selection-hide] Long-press enters
+                                // selection with this row selected (the menu's
+                                // single hide/delete remain one tap away via
+                                // selection hide / the model detail screen).
+                                if (!selectionMode) {
+                                    selectionMode = true
+                                    selectedEntryIds = setOf(entry.id)
+                                } else {
+                                    toggleSelected(entry.id)
+                                }
+                            },
                         ),
                 ) {
                     // [T-android-model-capability-output-tags]
@@ -745,7 +847,7 @@ fun ProviderDetailScreen(
                         // clickable that would swallow the long-press. The
                         // wrapping Box owns both gestures.
                         onClick = null,
-                        showChevron = true,
+                        showChevron = !selectionMode,
                         showDivider = showRowDivider,
                         // [T-android-settings-ui-md3] #8 two-line row (name + id)
                         // uses the MD3 double-line height (72dp).
@@ -756,6 +858,20 @@ fun ProviderDetailScreen(
                         // previously the chevron slid left/right per row and the
                         // column looked ragged. Icons right-align within the slot.
                         trailing = {
+                            if (selectionMode) {
+                                val selected = entry.id in selectedEntryIds
+                                Icon(
+                                    if (selected) Icons.Default.CheckCircle
+                                    else Icons.Default.RadioButtonUnchecked,
+                                    contentDescription = stringResource(
+                                        if (selected) R.string.provider_detail_model_selected
+                                        else R.string.provider_detail_model_not_selected,
+                                    ),
+                                    tint = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp).padding(end = 4.dp),
+                                )
+                            }
                             Box(
                                 modifier = Modifier.width(72.dp),
                                 contentAlignment = Alignment.CenterEnd,

@@ -1336,6 +1336,26 @@ class ProviderRepository(private val context: Context) {
         }
     }
 
+    /** [T-model-selection-hide] Bulk hide/unhide in ONE config write, so
+     *  hiding many models from the selection UI is a single save (and a
+     *  single published config) instead of one updateEntry+save per model. */
+    fun setEntriesHidden(entryIds: Collection<String>, hidden: Boolean): Unit = synchronized(configLock) {
+        if (entryIds.isEmpty()) return@synchronized
+        ensureConfigLoaded()
+        val config = workingCopy()
+        val ids = entryIds.toSet()
+        var changed = false
+        val now = System.currentTimeMillis()
+        for (i in config.modelEntries.indices) {
+            val e = config.modelEntries[i]
+            if (e.id in ids && e.isHidden != hidden) {
+                config.modelEntries[i] = e.copy(isHidden = hidden, userModifiedAt = now)
+                changed = true
+            }
+        }
+        if (changed) saveConfig(config)
+    }
+
     fun removeEntry(entryId: String): Unit = synchronized(configLock) {
         ensureConfigLoaded()
         val config = workingCopy()
