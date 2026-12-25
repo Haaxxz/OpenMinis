@@ -2780,7 +2780,13 @@ class ChatViewModel(
             // would reject.
             rosterNames = providerRepository.subAgents.map { it.name },
             userAskExposed = userAskExposedThisRun,
-        )
+        ).let { tools ->
+            // [T-smart-context] Lean fixed context on small windows (or when
+            // forced in Settings): same schemas/abilities, shorter prose.
+            if (com.openminis.app.data.SmartContextPrefs.leanForWindow(effectiveContextWindowTokens())) {
+                com.openminis.app.tools.ToolDescriptionTrimmer.trim(tools)
+            } else tools
+        }
 
     /**
      * [T-sub-agents-resume] Restart sub agent runs the app lost when it was
@@ -18406,8 +18412,11 @@ Scheduled tasks: crontab / at / nohup loops will stop when the app is suspended,
         // intentionally NOT gated by this toggle: skills are part of the
         // tool surface and SOUL.md is part of identity, both orthogonal
         // to the memory feature.
-        val globalMemoryFragment = if (memoryOn) memoryRepository?.loadGlobalMemoryFragment() else null
-        val dailyMemoryFragment = if (memoryOn) memoryRepository?.loadRecentDailyMemoryFragment() else null
+        val leanContext = com.openminis.app.data.SmartContextPrefs.leanForWindow(effectiveContextWindowTokens())
+        val globalMemoryFragment = if (memoryOn) memoryRepository?.loadGlobalMemoryFragment(
+            if (leanContext) com.openminis.app.data.SmartContextPrefs.LEAN_GLOBAL_MEMORY_CHARS else null) else null
+        val dailyMemoryFragment = if (memoryOn) memoryRepository?.loadRecentDailyMemoryFragment(
+            if (leanContext) com.openminis.app.data.SmartContextPrefs.LEAN_DAILY_MEMORY_CHARS else null) else null
         // [XSessionDiag] Hypothesis 3: ties the memory-injection sizes to a
         // SESSION id. MemoryRepository itself has no session context, so its own
         // `memory/daily-inject` line (which names the source files) cannot say who

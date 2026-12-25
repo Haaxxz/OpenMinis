@@ -501,6 +501,7 @@ fun AppearanceScreen(
         // (iOS ba25cc829): the chat menu toggles it too, and minis-config
         // chat.autoCompact; all three read AutoCompactPrefs.enabled.
         val autoCompact by com.openminis.app.data.AutoCompactPrefs.enabled.collectAsState()
+        val leanOverride by com.openminis.app.data.SmartContextPrefs.leanOverride.collectAsState()
         SettingsSection(
             header = stringResource(R.string.appearance_section_context),
             footer = stringResource(R.string.appearance_auto_compact_footer, stringResource(R.string.context_compact_and_enable_auto)),
@@ -511,6 +512,16 @@ fun AppearanceScreen(
                 title = stringResource(R.string.chat_menu_auto_compact),
                 checked = autoCompact,
                 onCheckedChange = { com.openminis.app.data.AutoCompactPrefs.setEnabled(context, it) },
+                showDivider = false,
+            )
+            // [T-smart-context] Lean fixed context: shorter tool prose +
+            // capped memory injection. Unset = auto on small windows.
+            SettingsSwitchRow(
+                icon = Icons.Outlined.CloseFullscreen,
+                iconColor = tileGreen,
+                title = "Lean context (small/slow models)",
+                checked = leanOverride == true,
+                onCheckedChange = { com.openminis.app.data.SmartContextPrefs.setLean(context, if (it) true else null) },
                 showDivider = false,
             )
         }

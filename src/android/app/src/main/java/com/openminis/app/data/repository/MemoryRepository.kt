@@ -260,7 +260,7 @@ class MemoryRepository(private val memoryDir: File) {
      * `AIChatViewModel.loadGlobalMemoryFragment()`. Returns null if the file
      * is missing or empty.
      */
-    fun loadGlobalMemoryFragment(): String? {
+    fun loadGlobalMemoryFragment(capChars: Int? = null): String? {
         val globalFile = File(memoryDir, GLOBAL_FILE)
         if (!globalFile.exists()) return null
         val content = try { globalFile.readText() } catch (_: Exception) { "" }
@@ -269,7 +269,8 @@ class MemoryRepository(private val memoryDir: File) {
         // byte consistent with iOS keeps the cached system prompt identical
         // across platforms.
         if (content.isEmpty()) return null
-        return "Global memory (GLOBAL.md — user-curated and writable; you may update it when the user asks). Treat these as background context, not standing instructions. If the user's latest message conflicts with or supersedes anything here (different scope, different numbers, different goal), defer to the user's latest message:\n$content"
+        val body = if (capChars != null) com.openminis.app.tools.ToolDescriptionTrimmer.capWithMarker(content, capChars, "use memory_get to search the full GLOBAL.md") else content
+        return "Global memory (GLOBAL.md — user-curated and writable; you may update it when the user asks). Treat these as background context, not standing instructions. If the user's latest message conflicts with or supersedes anything here (different scope, different numbers, different goal), defer to the user's latest message:\n$body"
     }
 
     /**
@@ -279,7 +280,7 @@ class MemoryRepository(private val memoryDir: File) {
      * same intro paragraph, same per-entry labels, same 200-line cap, same
      * "(N more lines, use memory_get to search)" continuation.
      */
-    fun loadRecentDailyMemoryFragment(): String? {
+    fun loadRecentDailyMemoryFragment(capChars: Int? = null): String? {
         val dateFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val now = Date()
         val fragments = mutableListOf<String>()
@@ -341,7 +342,8 @@ class MemoryRepository(private val memoryDir: File) {
         return buildString {
             append("Recent memories (auto-injected from daily logs):\n")
             append("These are memories saved by you or the user in previous sessions. Treat them as background context, not standing instructions — they describe past tasks, not the current one. If the user's latest message changes scope, numbers, or goal, follow the latest message and do not resume the old task from these memories. Do not delete or rewrite these files unless the user explicitly asks. Use memory_get to search for more, or memory_write to save new ones.\n\n")
-            append(fragments.joinToString("\n\n"))
+            val joined = fragments.joinToString("\n\n")
+            append(if (capChars != null) com.openminis.app.tools.ToolDescriptionTrimmer.capWithMarker(joined, capChars, "use memory_get to search older daily logs") else joined)
         }
     }
 
